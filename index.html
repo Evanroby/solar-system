@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive 3D Solar System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000011;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            color: #ffffff;
+        }
+
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0, 20, 40, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            min-width: 300px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            background: rgba(0, 20, 40, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            max-width: 300px;
+            display: none;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #64c8ff;
+            font-weight: bold;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            background: #1a4a6b;
+            outline: none;
+            border-radius: 3px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #64c8ff;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        button {
+            background: linear-gradient(45deg, #1e3a8a, #3b82f6);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin: 5px 5px 5px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+
+        button:hover {
+            background: linear-gradient(45deg, #3b82f6, #60a5fa);
+            transform: translateY(-2px);
+        }
+
+        button.active {
+            background: linear-gradient(45deg, #059669, #10b981);
+        }
+
+        #planet-info h3 {
+            color: #64c8ff;
+            margin-bottom: 10px;
+        }
+
+        #planet-info p {
+            margin: 5px 0;
+            line-height: 1.4;
+        }
+
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 1000;
+            color: #64c8ff;
+            font-size: 18px;
+        }
+
+        .orbit-line {
+            opacity: 0.3;
+        }
+
+        #fps-counter {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            margin-right: 8px;
+        }
+
+        .moon-controls {
+            margin-left: 20px;
+            padding: 10px;
+            background: rgba(0, 30, 60, 0.3);
+            border-radius: 5px;
+            border-left: 3px solid #64c8ff;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="loading" id="loading">Loading Solar System...</div>
+
+        <div id="ui">
+            <h2 style="color: #64c8ff; margin-bottom: 15px;">Solar System Controls</h2>
+
+            <div class="control-group">
+                <label for="speed">Animation Speed</label>
+                <input type="range" id="speed" min="0" max="10" value="1" step="0.1">
+                <span id="speed-value">1.0x</span>
+            </div>
+
+            <div class="control-group">
+                <label for="scale">Planet Scale</label>
+                <input type="range" id="scale" min="0.1" max="5" value="1" step="0.1">
+                <span id="scale-value">1.0x</span>
+            </div>
+
+            <div class="control-group">
+                <button id="pause">Pause</button>
+                <button id="reset">Reset View</button>
+                <button id="orbits">Toggle Orbits</button>
+            </div>
+
+            <div class="control-group">
+                <label>Visual Options:</label>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="show-moons" checked>
+                    <label for="show-moons">Show Moons</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="show-labels" checked>
+                    <label for="show-labels">Show Labels</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="show-atmosphere" checked>
+                    <label for="show-atmosphere">Atmospheric Effects</label>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label>Planet Focus:</label>
+                <button class="planet-btn" data-planet="sun">Sun</button>
+                <button class="planet-btn" data-planet="mercury">Mercury</button>
+                <button class="planet-btn" data-planet="venus">Venus</button>
+                <button class="planet-btn" data-planet="earth">Earth</button>
+                <button class="planet-btn" data-planet="mars">Mars</button>
+                <button class="planet-btn" data-planet="jupiter">Jupiter</button>
+                <button class="planet-btn" data-planet="saturn">Saturn</button>
+                <button class="planet-btn" data-planet="uranus">Uranus</button>
+                <button class="planet-btn" data-planet="neptune">Neptune</button>
+            </div>
+
+            <div class="control-group">
+                <button id="realistic-view">Realistic View</button>
+                <button id="enhanced-view" class="active">Enhanced View</button>
+            </div>
+
+            <div class="moon-controls">
+                <label>Major Moons:</label>
+                <button class="planet-btn" data-planet="luna">Luna (Earth)</button>
+                <button class="planet-btn" data-planet="io">Io (Jupiter)</button>
+                <button class="planet-btn" data-planet="europa">Europa (Jupiter)</button>
+                <button class="planet-btn" data-planet="ganymede">Ganymede (Jupiter)</button>
+                <button class="planet-btn" data-planet="titan">Titan (Saturn)</button>
+            </div>
+        </div>
+
+        <div id="info-panel">
+            <div id="planet-info">
+                <h3>Planet Information</h3>
+                <p>Click on a planet to see detailed information</p>
+            </div>
+        </div>
+
+        <div id="fps-counter">FPS: <span id="fps">0</span></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        class SolarSystem {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 50000);
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.clock = new THREE.Clock();
+
+                this.planets = {};
+                this.moons = {};
+                this.orbits = [];
+                this.labels = [];
+                this.atmospheres = {};
+                this.animationSpeed = 1;
+                this.planetScale = 1;
+                this.isPaused = false;
+                this.showOrbits = true;
+                this.showMoons = true;
+                this.showLabels = true;
+                this.showAtmosphere = true;
+                this.isRealisticView = false;
+                this.focusedPlanet = null;
+
+                this.mouse = new THREE.Vector2();
+                this.raycaster = new THREE.Raycaster();
+
+                this.init();
+                this.createStarField();
+                this.createSolarSystem();
+                this.setupControls();
+                this.setupEventListeners();
+                this.animate();
+                this.startFPSCounter();
+
+                document.getElementById('loading').style.display = 'none';
+            }
+
+            init() {
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.setClearColor(0x000011);
+                this.renderer.antialias = true;
+                document.getElementById('container').appendChild(this.renderer.domElement);
+
+                this.camera.position.set(0, 50, 100);
+                this.camera.lookAt(0, 0, 0);
+
+                this.fontLoader = new THREE.FontLoader();
+            }
+
+            createStarField() {
+                const starsGeometry = new THREE.BufferGeometry();
+                const colors = [];
+                const sizes = [];
+                const starsVertices = [];
+
+                for (let i = 0; i < 15000; i++) {
+                    const x = (Math.random() - 0.5) * 8000;
+                    const y = (Math.random() - 0.5) * 8000;
+                    const z = (Math.random() - 0.5) * 8000;
+                    starsVertices.push(x, y, z);
+
+                    const starType = Math.random();
+                    if (starType < 0.7) {
+                        colors.push(1, 1, 1);
+                    } else if (starType < 0.85) {
+                        colors.push(1, 0.8, 0.6);
+                    } else if (starType < 0.95) {
+                        colors.push(0.8, 0.8, 1);
+                    } else {
+                        colors.push(1, 0.6, 0.6);
+                    }
+
+                    sizes.push(Math.random() * 2 + 0.5);
+                }
+
+                starsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starsVertices, 3));
+                starsGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                starsGeometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+
+                const starsMaterial = new THREE.PointsMaterial({
+                    size: 0.8,
+                    sizeAttenuation: false,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.8
+                });
+
+                const stars = new THREE.Points(starsGeometry, starsMaterial);
+                this.scene.add(stars);
+                this.createNebula();
+            }
+
+            createNebula() {
+                const nebulaGeometry = new THREE.SphereGeometry(3000, 32, 32);
+                const nebulaMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x220033,
+                    transparent: true,
+                    opacity: 0.1,
+                    side: THREE.BackSide
+                });
+                const nebula = new THREE.Mesh(nebulaGeometry, nebulaMaterial);
+                this.scene.add(nebula);
+            }
+
+            createDetailedTexture(color, type = 'rocky') {
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+                ctx.fillRect(0, 0, 512, 512);
+
+                if (type === 'gas') {
+                    for (let i = 0; i < 20; i++) {
+                        const y = (i / 20) * 512;
+                        const intensity = 0.1 + Math.random() * 0.2;
+                        ctx.fillStyle = `rgba(255, 255, 255, ${intensity})`;
+                        ctx.fillRect(0, y, 512, 10 + Math.random() * 20);
+                    }
+                } else if (type === 'ice') {
+                    for (let i = 0; i < 50; i++) {
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + Math.random() * 0.4})`;
+                        ctx.lineWidth = 1 + Math.random() * 3;
+                        ctx.beginPath();
+                        ctx.moveTo(Math.random() * 512, Math.random() * 512);
+                        ctx.lineTo(Math.random() * 512, Math.random() * 512);
+                        ctx.stroke();
+                    }
+                } else {
+                    for (let i = 0; i < 100; i++) {
+                        const x = Math.random() * 512;
+                        const y = Math.random() * 512;
+                        const radius = Math.random() * 20 + 5;
+                        const intensity = Math.random() * 0.3;
+
+                        ctx.fillStyle = `rgba(0, 0, 0, ${intensity})`;
+                        ctx.beginPath();
+                        ctx.arc(x, y, radius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                const texture = new THREE.CanvasTexture(canvas);
+                return texture;
+            }
+
+            createSolarSystem() {
+                const planetData = {
+                    sun: {
+                        name: 'Sun',
+                        radius: { realistic: 696, enhanced: 20 },
+                        distance: 0,
+                        color: 0xffff44,
+                        rotationSpeed: 0.004,
+                        orbitSpeed: 0,
+                        type: 'star',
+                        info: {
+                            type: 'G-type Main-sequence Star',
+                            mass: '1.989 × 10³⁰ kg (333,000 Earth masses)',
+                            temperature: '5,778 K surface, 15M K core',
+                            composition: '73% Hydrogen, 25% Helium, 2% Other',
+                            age: '4.6 billion years',
+                            luminosity: '3.828 × 10²⁶ watts',
+                            diameter: '1.392 million km'
+                        },
+                        moons: []
+                    },
+                    mercury: {
+                        name: 'Mercury',
+                        radius: { realistic: 2.4, enhanced: 2 },
+                        distance: 58,
+                        color: 0x8c7853,
+                        rotationSpeed: 0.004,
+                        orbitSpeed: 0.02,
+                        type: 'rocky',
+                        info: {
+                            type: 'Terrestrial Planet',
+                            mass: '3.3011 × 10²³ kg (0.055 Earth masses)',
+                            distance: '57.9 million km from Sun',
+                            dayLength: '58.6 Earth days',
+                            yearLength: '88 Earth days',
+                            temperature: '427°C day, -173°C night',
+                            atmosphere: 'Extremely thin exosphere',
+                            surface: 'Heavily cratered, similar to Moon'
+                        },
+                        moons: []
+                    },
+                    venus: {
+                        name: 'Venus',
+                        radius: { realistic: 6.1, enhanced: 3.5 },
+                        distance: 108,
+                        color: 0xffc649,
+                        rotationSpeed: -0.002,
+                        orbitSpeed: 0.015,
+                        type: 'rocky',
+                        info: {
+                            type: 'Terrestrial Planet',
+                            mass: '4.8675 × 10²⁴ kg (0.815 Earth masses)',
+                            distance: '108.2 million km from Sun',
+                            temperature: '462°C surface (hottest planet)',
+                            atmosphere: '96% CO2, 3.5% N2, dense sulfuric acid clouds',
+                            pressure: '92 times Earth atmospheric pressure',
+                            rotation: 'Retrograde (backwards)',
+                            features: 'Volcanic plains, impact craters'
+                        },
+                        moons: []
+                    },
+                    earth: {
+                        name: 'Earth',
+                        radius: { realistic: 6.4, enhanced: 4 },
+                        distance: 150,
+                        color: 0x6b93d6,
+                        rotationSpeed: 0.01,
+                        orbitSpeed: 0.01,
+                        type: 'rocky',
+                        info: {
+                            type: 'Terrestrial Planet',
+                            mass: '5.972 × 10²⁴ kg',
+                            distance: '149.6 million km from Sun (1 AU)',
+                            atmosphere: '78% N2, 21% O2, 1% Ar, traces',
+                            temperature: '15°C average surface',
+                            surface: '71% water, 29% land',
+                            life: 'Only known planet with life',
+                            magneticField: 'Strong, protects from solar wind'
+                        },
+                        moons: ['luna']
+                    },
+                    mars: {
+                        name: 'Mars',
+                        radius: { realistic: 3.4, enhanced: 3 },
+                        distance: 228,
+                        color: 0xcd5c5c,
+                        rotationSpeed: 0.0097,
+                        orbitSpeed: 0.008,
+                        type: 'rocky',
+                        info: {
+                            type: 'Terrestrial Planet',
+                            mass: '6.4171 × 10²³ kg (0.107 Earth masses)',
+                            distance: '227.9 million km from Sun',
+                            temperature: '-80°C to 20°C',
+                            atmosphere: '95% CO2, 3% N2, 2% Ar',
+                            features: 'Olympus Mons (largest volcano), Valles Marineris',
+                            water: 'Polar ice caps, subsurface ice',
+                            exploration: 'Multiple rovers and orbiters'
+                        },
+                        moons: ['phobos', 'deimos']
+                    },
+                    jupiter: {
+                        name: 'Jupiter',
+                        radius: { realistic: 71.5, enhanced: 12 },
+                        distance: 778,
+                        color: 0xd8ca9d,
+                        rotationSpeed: 0.024,
+                        orbitSpeed: 0.004,
+                        type: 'gas',
+                        info: {
+                            type: 'Gas Giant',
+                            mass: '1.898 × 10²⁷ kg (317.8 Earth masses)',
+                            distance: '778.5 million km from Sun',
+                            composition: '89% H2, 10% He, 1% other',
+                            features: 'Great Red Spot (storm larger than Earth)',
+                            magnetosphere: 'Strongest in solar system',
+                            moons: '79+ known moons, 4 Galilean moons',
+                            protection: 'Asteroid belt shepherd, comet catcher'
+                        },
+                        moons: ['io', 'europa', 'ganymede', 'callisto']
+                    },
+                    saturn: {
+                        name: 'Saturn',
+                        radius: { realistic: 60.3, enhanced: 10 },
+                        distance: 1432,
+                        color: 0xfad5a5,
+                        rotationSpeed: 0.022,
+                        orbitSpeed: 0.003,
+                        type: 'gas',
+                        info: {
+                            type: 'Gas Giant',
+                            mass: '5.683 × 10²⁶ kg (95.2 Earth masses)',
+                            distance: '1.432 billion km from Sun',
+                            density: '0.687 g/cm³ (would float on water)',
+                            rings: 'Most prominent ring system',
+                            composition: '96% H2, 3% He, 1% other',
+                            hexagon: 'Unique hexagonal storm at north pole',
+                            moons: '82+ known moons including Titan'
+                        },
+                        moons: ['titan', 'enceladus', 'mimas']
+                    },
+                    uranus: {
+                        name: 'Uranus',
+                        radius: { realistic: 25.6, enhanced: 7 },
+                        distance: 2867,
+                        color: 0x4fd0e7,
+                        rotationSpeed: 0.014,
+                        orbitSpeed: 0.002,
+                        type: 'ice',
+                        info: {
+                            type: 'Ice Giant',
+                            mass: '8.681 × 10²⁵ kg (14.5 Earth masses)',
+                            distance: '2.867 billion km from Sun',
+                            temperature: '-197°C (coldest planetary atmosphere)',
+                            rotation: 'Rotates on its side (98° axial tilt)',
+                            composition: 'H2O, CH4, NH3 ices over rock core',
+                            rings: '13 faint rings discovered in 1977',
+                            discovery: 'First planet discovered with telescope (1781)'
+                        },
+                        moons: ['miranda', 'ariel', 'umbriel']
+                    },
+                    neptune: {
+                        name: 'Neptune',
+                        radius: { realistic: 24.6, enhanced: 6.5 },
+                        distance: 4515,
+                        color: 0x4b70dd,
+                        rotationSpeed: 0.016,
+                        orbitSpeed: 0.001,
+                        type: 'ice',
+                        info: {
+                            type: 'Ice Giant',
+                            mass: '1.024 × 10²⁶ kg (17.1 Earth masses)',
+                            distance: '4.515 billion km from Sun',
+                            winds: 'Fastest winds in solar system (2,100 km/h)',
+                            temperature: '-201°C',
+                            storms: 'Great Dark Spot, scooter clouds',
+                            discovery: 'Discovered by mathematical prediction (1846)',
+                            triton: 'Largest moon orbits backwards'
+                        },
+                        moons: ['triton', 'nereid']
+                    }
+                };
+
+                const moonData = {
+                    luna: {
+                        name: 'Luna (Moon)',
+                        radius: { realistic: 1.7, enhanced: 1.2 },
+                        distance: 10,
+                        color: 0xcccccc,
+                        parent: 'earth',
+                        orbitSpeed: 0.05,
+                        info: {
+                            type: 'Natural Satellite',
+                            mass: '7.342 × 10²² kg (0.012 Earth masses)',
+                            distance: '384,400 km from Earth',
+                            phases: 'Causes ocean tides on Earth',
+                            formation: 'Likely formed from giant impact',
+                            exploration: 'Only celestial body humans have visited'
+                        }
+                    },
+                    phobos: {
+                        name: 'Phobos',
+                        radius: { realistic: 0.01, enhanced: 0.3 },
+                        distance: 2.5,
+                        color: 0x8B4513,
+                        parent: 'mars',
+                        orbitSpeed: 0.15,
+                        info: {
+                            type: 'Natural Satellite',
+                            shape: 'Irregular, potato-shaped',
+                            orbit: 'Orbits Mars in 7.6 hours',
+                            fate: 'Spiraling inward, will crash into Mars'
+                        }
+                    },
+                    deimos: {
+                        name: 'Deimos',
+                        radius: { realistic: 0.006, enhanced: 0.2 },
+                        distance: 4,
+                        color: 0x8B4513,
+                        parent: 'mars',
+                        orbitSpeed: 0.08,
+                        info: {
+                            type: 'Natural Satellite',
+                            shape: 'Irregular, heavily cratered',
+                            orbit: 'Orbits Mars in 30.3 hours',
+                            composition: 'Likely captured asteroid'
+                        }
+                    },
+                    io: {
+                        name: 'Io',
+                        radius: { realistic: 1.8, enhanced: 1.5 },
+                        distance: 15,
+                        color: 0xffff88,
+                        parent: 'jupiter',
+                        orbitSpeed: 0.08,
+                        info: {
+                            type: 'Galilean Moon',
+                            activity: 'Most volcanically active body',
+                            volcanism: '400+ active volcanoes',
+                            surface: 'Sulfur and sulfur dioxide',
+                            discovery: 'Discovered by Galileo (1610)'
+                        }
+                    },
+                    europa: {
+                        name: 'Europa',
+                        radius: { realistic: 1.6, enhanced: 1.3 },
+                        distance: 20,
+                        color: 0xaaffff,
+                        parent: 'jupiter',
+                        orbitSpeed: 0.06,
+                        info: {
+                            type: 'Galilean Moon',
+                            surface: 'Smooth ice shell',
+                            ocean: 'Subsurface ocean (twice Earth\'s water)',
+                            astrobiology: 'Potential for extraterrestrial life',
+                            features: 'Linear fractures, few craters'
+                        }
+                    },
+                    ganymede: {
+                        name: 'Ganymede',
+                        radius: { realistic: 2.6, enhanced: 2.0 },
+                        distance: 25,
+                        color: 0x888888,
+                        parent: 'jupiter',
+                        orbitSpeed: 0.04,
+                        info: {
+                            type: 'Galilean Moon',
+                            size: 'Largest moon in solar system',
+                            magnetosphere: 'Only moon with magnetic field',
+                            composition: 'Rock and ice',
+                            ocean: 'Subsurface saltwater ocean'
+                        }
+                    },
+                    callisto: {
+                        name: 'Callisto',
+                        radius: { realistic: 2.4, enhanced: 1.8 },
+                        distance: 35,
+                        color: 0x666666,
+                        parent: 'jupiter',
+                        orbitSpeed: 0.03,
+                        info: {
+                            type: 'Galilean Moon',
+                            surface: 'Heavily cratered, ancient',
+                            composition: 'Equal parts rock and ice',
+                            synchronous: 'Tidally locked to Jupiter'
+                        }
+                    },
+                    titan: {
+                        name: 'Titan',
+                        radius: { realistic: 2.6, enhanced: 2.2 },
+                        distance: 30,
+                        color: 0xff9966,
+                        parent: 'saturn',
+                        orbitSpeed: 0.03,
+                        info: {
+                            type: 'Natural Satellite',
+                            atmosphere: 'Dense nitrogen atmosphere',
+                            surface: 'Methane lakes and rivers',
+                            haze: 'Thick atmospheric haze',
+                            exploration: 'Huygens probe landed (2005)',
+                            similarity: 'Most Earth-like world'
+                        }
+                    },
+                    enceladus: {
+                        name: 'Enceladus',
+                        radius: { realistic: 0.25, enhanced: 0.8 },
+                        distance: 20,
+                        color: 0xffffff,
+                        parent: 'saturn',
+                        orbitSpeed: 0.05,
+                        info: {
+                            type: 'Natural Satellite',
+                            geysers: 'Water ice geysers from south pole',
+                            ocean: 'Global subsurface ocean',
+                            astrobiology: 'Potential for life',
+                            albedo: 'Highly reflective surface'
+                        }
+                    },
+                    triton: {
+                        name: 'Triton',
+                        radius: { realistic: 1.4, enhanced: 1.5 },
+                        distance: 25,
+                        color: 0xccddff,
+                        parent: 'neptune',
+                        orbitSpeed: -0.04,
+                        info: {
+                            type: 'Natural Satellite',
+                            orbit: 'Retrograde orbit',
+                            origin: 'Likely captured Kuiper Belt object',
+                            atmosphere: 'Thin nitrogen atmosphere',
+                            geysers: 'Nitrogen geysers',
+                            temperature: '-235°C'
+                        }
+                    }
+                };
+
+                Object.keys(planetData).forEach(key => {
+                    const data = planetData[key];
+                    this.createPlanet(key, data);
+
+                    if (data.distance > 0) {
+                        this.createOrbit(data.distance);
+                    }
+
+                    if (data.moons && data.moons.length > 0) {
+                        data.moons.forEach(moonKey => {
+                            if (moonData[moonKey]) {
+                                this.createMoon(moonKey, moonData[moonKey]);
+                            }
+                        });
+                    }
+                });
+
+                const additionalMoons = {
+                    mimas: {
+                        name: 'Mimas',
+                        radius: { realistic: 0.2, enhanced: 0.6 },
+                        distance: 15,
+                        color: 0xaaaaaa,
+                        parent: 'saturn',
+                        orbitSpeed: 0.08
+                    },
+                    miranda: {
+                        name: 'Miranda',
+                        radius: { realistic: 0.24, enhanced: 0.7 },
+                        distance: 18,
+                        color: 0x999999,
+                        parent: 'uranus',
+                        orbitSpeed: 0.06
+                    },
+                    ariel: {
+                        name: 'Ariel',
+                        radius: { realistic: 0.58, enhanced: 0.9 },
+                        distance: 22,
+                        color: 0xaaaaaa,
+                        parent: 'uranus',
+                        orbitSpeed: 0.04
+                    },
+                    nereid: {
+                        name: 'Nereid',
+                        radius: { realistic: 0.17, enhanced: 0.5 },
+                        distance: 35,
+                        color: 0x888888,
+                        parent: 'neptune',
+                        orbitSpeed: 0.02
+                    }
+                };
+
+                Object.keys(additionalMoons).forEach(key => {
+                    this.createMoon(key, additionalMoons[key]);
+                });
+                this.createSaturnRings();
+                this.setupLighting();
+            }
+
+            createPlanet(name, data) {
+                const scale = this.isRealisticView ? 'realistic' : 'enhanced';
+                const radius = data.radius[scale] * this.planetScale;
+
+                const geometry = new THREE.SphereGeometry(radius, 64, 64);
+
+                const texture = this.createDetailedTexture(data.color, data.type);
+
+                let material;
+                if (name === 'sun') {
+                    material = new THREE.MeshLambertMaterial({
+                        map: texture,
+                        color: data.color,
+                        emissive: new THREE.Color(data.color),
+                        emissiveIntensity: 0.6
+                    });
+                } else {
+                    material = new THREE.MeshPhongMaterial({
+                        map: texture,
+                        color: data.color,
+                        shininess: data.type === 'ice' ? 100 : 30,
+                        specular: data.type === 'ice' ? 0x222222 : 0x111111
+                    });
+                }
+
+                const planet = new THREE.Mesh(geometry, material);
+                planet.position.x = data.distance;
+                planet.castShadow = name !== 'sun';
+                planet.receiveShadow = name !== 'sun';
+                planet.userData = {
+                    name: data.name,
+                    info: data.info,
+                    originalDistance: data.distance,
+                    orbitSpeed: data.orbitSpeed,
+                    rotationSpeed: data.rotationSpeed,
+                    angle: Math.random() * Math.PI * 2,
+                    type: name
+                };
+
+                if (this.showAtmosphere && ['venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(name)) {
+                    this.createAtmosphere(planet, data, radius);
+                }
+
+                if (this.showLabels) {
+                    this.createLabel(planet, data.name);
+                }
+
+                this.scene.add(planet);
+                this.planets[name] = planet;
+
+                if (name === 'sun') {
+                    this.createSunEffects(planet, radius);
+                }
+            }
+
+            createMoon(name, data) {
+                const scale = this.isRealisticView ? 'realistic' : 'enhanced';
+                const radius = data.radius[scale] * this.planetScale;
+
+                const geometry = new THREE.SphereGeometry(radius, 32, 32);
+                const texture = this.createDetailedTexture(data.color, 'rocky');
+                const material = new THREE.MeshPhongMaterial({
+                    map: texture,
+                    color: data.color,
+                    shininess: 10
+                });
+
+                const moon = new THREE.Mesh(geometry, material);
+                moon.castShadow = true;
+                moon.receiveShadow = true;
+                moon.userData = {
+                    name: data.name,
+                    info: data.info || {},
+                    parent: data.parent,
+                    distance: data.distance,
+                    orbitSpeed: data.orbitSpeed,
+                    angle: Math.random() * Math.PI * 2,
+                    type: 'moon'
+                };
+
+                if (this.showLabels) {
+                    this.createLabel(moon, data.name, 0.8);
+                }
+
+                moon.visible = this.showMoons;
+                this.scene.add(moon);
+                this.moons[name] = moon;
+            }
+
+            createAtmosphere(planet, data, radius) {
+                const atmosphereGeometry = new THREE.SphereGeometry(radius * 1.1, 32, 32);
+                let atmosphereColor = 0x4444ff;
+
+                switch(planet.userData.type) {
+                    case 'venus': atmosphereColor = 0xffaa44; break;
+                    case 'earth': atmosphereColor = 0x4488ff; break;
+                    case 'mars': atmosphereColor = 0xff6644; break;
+                    case 'jupiter': atmosphereColor = 0xddaa66; break;
+                    case 'saturn': atmosphereColor = 0xffcc88; break;
+                    case 'uranus': atmosphereColor = 0x44ddff; break;
+                    case 'neptune': atmosphereColor = 0x4466ff; break;
+                }
+
+                const atmosphereMaterial = new THREE.MeshBasicMaterial({
+                    color: atmosphereColor,
+                    transparent: true,
+                    opacity: 0.2,
+                    side: THREE.BackSide
+                });
+
+                const atmosphere = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
+                planet.add(atmosphere);
+                this.atmospheres[planet.userData.type] = atmosphere;
+            }
+
+            createSunEffects(sun, radius) {
+                const coronaGeometry = new THREE.SphereGeometry(radius * 2, 32, 32);
+                const coronaMaterial = new THREE.MeshBasicMaterial({
+                    color: 0xffff88,
+                    transparent: true,
+                    opacity: 0.1,
+                    side: THREE.BackSide
+                });
+                const corona = new THREE.Mesh(coronaGeometry, coronaMaterial);
+                sun.add(corona);
+
+                const flareGeometry = new THREE.BufferGeometry();
+                const flareVertices = [];
+                const flareColors = [];
+
+                for (let i = 0; i < 1000; i++) {
+                    const x = (Math.random() - 0.5) * radius * 4;
+                    const y = (Math.random() - 0.5) * radius * 4;
+                    const z = (Math.random() - 0.5) * radius * 4;
+                    flareVertices.push(x, y, z);
+
+                    flareColors.push(1, 0.8 + Math.random() * 0.2, 0.4 + Math.random() * 0.6);
+                }
+
+                flareGeometry.setAttribute('position', new THREE.Float32BufferAttribute(flareVertices, 3));
+                flareGeometry.setAttribute('color', new THREE.Float32BufferAttribute(flareColors, 3));
+
+                const flareMaterial = new THREE.PointsMaterial({
+                    size: 2,
+                    sizeAttenuation: true,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.6
+                });
+
+                const flares = new THREE.Points(flareGeometry, flareMaterial);
+                sun.add(flares);
+            }
+
+            createLabel(object, text, scale = 1) {
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.width = 256;
+                canvas.height = 64;
+
+                context.fillStyle = 'rgba(0, 0, 0, 0)';
+                context.fillRect(0, 0, 256, 64);
+
+                context.fillStyle = '#ffffff';
+                context.font = '24px Arial';
+                context.textAlign = 'center';
+                context.fillText(text, 128, 40);
+
+                const texture = new THREE.CanvasTexture(canvas);
+                const labelMaterial = new THREE.SpriteMaterial({
+                    map: texture,
+                    transparent: true
+                });
+
+                const label = new THREE.Sprite(labelMaterial);
+                label.scale.set(10 * scale, 2.5 * scale, 1);
+                label.position.y = object.geometry.parameters.radius + 5;
+
+                object.add(label);
+                this.labels.push(label);
+            }
+
+            createOrbit(radius) {
+                const geometry = new THREE.RingGeometry(radius - 0.2, radius + 0.2, 128);
+                const material = new THREE.MeshBasicMaterial({
+                    color: 0x444444,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.2
+                });
+                const orbit = new THREE.Mesh(geometry, material);
+                orbit.rotation.x = Math.PI / 2;
+                orbit.visible = this.showOrbits;
+                this.scene.add(orbit);
+                this.orbits.push(orbit);
+            }
+
+            createSaturnRings() {
+                const ringData = [
+                    { inner: 74, outer: 92, opacity: 0.8, color: 0xcccccc },
+                    { inner: 92, outer: 117, opacity: 0.4, color: 0xaaaaaa },
+                    { inner: 122, outer: 136, opacity: 0.6, color: 0xbbbbbb },
+                    { inner: 140, outer: 180, opacity: 0.3, color: 0x999999 }
+                ];
+
+                ringData.forEach((ring, index) => {
+                    const ringGeometry = new THREE.RingGeometry(ring.inner, ring.outer, 128);
+                    const ringMaterial = new THREE.MeshBasicMaterial({
+                        color: ring.color,
+                        side: THREE.DoubleSide,
+                        transparent: true,
+                        opacity: ring.opacity
+                    });
+                    const rings = new THREE.Mesh(ringGeometry, ringMaterial);
+                    rings.rotation.x = Math.PI / 2;
+                    rings.rotation.z = Math.random() * 0.05;
+
+                    this.planets.saturn.add(rings);
+                });
+            }
+
+            setupLighting() {
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.2);
+                this.scene.add(ambientLight);
+
+                const sunLight = new THREE.PointLight(0xffffff, 2, 8000);
+                sunLight.position.set(0, 0, 0);
+                sunLight.castShadow = true;
+                sunLight.shadow.mapSize.width = 4096;
+                sunLight.shadow.mapSize.height = 4096;
+                sunLight.shadow.camera.near = 0.1;
+                sunLight.shadow.camera.far = 8000;
+                this.scene.add(sunLight);
+
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
+                directionalLight.position.set(-1, 1, 1);
+                this.scene.add(directionalLight);
+            }
+
+            setupControls() {
+                this.controls = {
+                    mouseDown: false,
+                    mouseX: 0,
+                    mouseY: 0,
+                    targetX: 0,
+                    targetY: 0.5,
+                    distance: 200,
+                    targetDistance: 200
+                };
+
+                this.renderer.domElement.addEventListener('mousedown', (e) => {
+                    this.controls.mouseDown = true;
+                    this.controls.mouseX = e.clientX;
+                    this.controls.mouseY = e.clientY;
+                });
+
+                this.renderer.domElement.addEventListener('mousemove', (e) => {
+                    if (this.controls.mouseDown && !this.focusedPlanet) {
+                        const deltaX = e.clientX - this.controls.mouseX;
+                        const deltaY = e.clientY - this.controls.mouseY;
+
+                        this.controls.targetX -= deltaX * 0.01;
+                        this.controls.targetY += deltaY * 0.01;
+                        this.controls.targetY = Math.max(-Math.PI/2, Math.min(Math.PI/2, this.controls.targetY));
+                    }
+
+                    this.controls.mouseX = e.clientX;
+                    this.controls.mouseY = e.clientY;
+
+                    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                });
+
+                this.renderer.domElement.addEventListener('mouseup', () => {
+                    this.controls.mouseDown = false;
+                });
+
+                this.renderer.domElement.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    this.controls.targetDistance += e.deltaY * 0.1;
+                    this.controls.targetDistance = Math.max(20, Math.min(2000, this.controls.targetDistance));
+                });
+
+                this.renderer.domElement.addEventListener('click', (e) => {
+                    this.raycaster.setFromCamera(this.mouse, this.camera);
+                    const allObjects = [...Object.values(this.planets), ...Object.values(this.moons)];
+                    const intersects = this.raycaster.intersectObjects(allObjects);
+
+                    if (intersects.length > 0) {
+                        const object = intersects[0].object;
+                        this.showPlanetInfo(object.userData);
+                    }
+                });
+            }
+
+            setupEventListeners() {
+                document.getElementById('speed').addEventListener('input', (e) => {
+                    this.animationSpeed = parseFloat(e.target.value);
+                    document.getElementById('speed-value').textContent = this.animationSpeed.toFixed(1) + 'x';
+                });
+
+                document.getElementById('scale').addEventListener('input', (e) => {
+                    this.planetScale = parseFloat(e.target.value);
+                    document.getElementById('scale-value').textContent = this.planetScale.toFixed(1) + 'x';
+                    this.updatePlanetScales();
+                });
+
+                document.getElementById('pause').addEventListener('click', () => {
+                    this.isPaused = !this.isPaused;
+                    document.getElementById('pause').textContent = this.isPaused ? 'Resume' : 'Pause';
+                });
+
+                document.getElementById('reset').addEventListener('click', () => {
+                    this.resetView();
+                });
+
+                document.getElementById('orbits').addEventListener('click', () => {
+                    this.showOrbits = !this.showOrbits;
+                    this.orbits.forEach(orbit => orbit.visible = this.showOrbits);
+                });
+
+                document.getElementById('show-moons').addEventListener('change', (e) => {
+                    this.showMoons = e.target.checked;
+                    Object.values(this.moons).forEach(moon => moon.visible = this.showMoons);
+                });
+
+                document.getElementById('show-labels').addEventListener('change', (e) => {
+                    this.showLabels = e.target.checked;
+                    this.labels.forEach(label => label.visible = this.showLabels);
+                });
+
+                document.getElementById('show-atmosphere').addEventListener('change', (e) => {
+                    this.showAtmosphere = e.target.checked;
+                    Object.values(this.atmospheres).forEach(atmosphere => atmosphere.visible = this.showAtmosphere);
+                });
+
+                document.querySelectorAll('.planet-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const planetName = btn.dataset.planet;
+                        this.focusPlanet(planetName);
+
+                        document.querySelectorAll('.planet-btn').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                    });
+                });
+
+                document.getElementById('realistic-view').addEventListener('click', () => {
+                    this.isRealisticView = true;
+                    this.updateView();
+                    document.getElementById('realistic-view').classList.add('active');
+                    document.getElementById('enhanced-view').classList.remove('active');
+                });
+
+                document.getElementById('enhanced-view').addEventListener('click', () => {
+                    this.isRealisticView = false;
+                    this.updateView();
+                    document.getElementById('enhanced-view').classList.add('active');
+                    document.getElementById('realistic-view').classList.remove('active');
+                });
+
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+
+            updatePlanetScales() {
+                Object.keys(this.planets).forEach(key => {
+                    const planet = this.planets[key];
+                    planet.scale.setScalar(this.planetScale);
+                });
+
+                Object.keys(this.moons).forEach(key => {
+                    const moon = this.moons[key];
+                    moon.scale.setScalar(this.planetScale);
+                });
+            }
+
+            updateView() {
+                [...Object.values(this.planets), ...Object.values(this.moons)].forEach(obj => {
+                    this.scene.remove(obj);
+                });
+                this.planets = {};
+                this.moons = {};
+
+                this.orbits.forEach(orbit => this.scene.remove(orbit));
+                this.orbits = [];
+                this.labels = [];
+                this.atmospheres = {};
+
+                this.createSolarSystem();
+            }
+
+            focusPlanet(planetName) {
+                this.focusedPlanet = planetName === this.focusedPlanet ? null : planetName;
+            }
+
+            resetView() {
+                this.focusedPlanet = null;
+                this.controls.targetX = 0;
+                this.controls.targetY = 0.5;
+                this.controls.targetDistance = 200;
+
+                document.querySelectorAll('.planet-btn').forEach(btn => btn.classList.remove('active'));
+                document.getElementById('info-panel').style.display = 'none';
+            }
+
+            showPlanetInfo(userData) {
+                const infoPanel = document.getElementById('info-panel');
+                const planetInfo = document.getElementById('planet-info');
+
+                let infoHTML = `<h3>${userData.name}</h3>`;
+                if (userData.info) {
+                    Object.keys(userData.info).forEach(key => {
+                        const label = key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, ' $1');
+                        infoHTML += `<p><strong>${label}:</strong> ${userData.info[key]}</p>`;
+                    });
+                }
+
+                planetInfo.innerHTML = infoHTML;
+                infoPanel.style.display = 'block';
+            }
+
+            startFPSCounter() {
+                let lastTime = performance.now();
+                let frames = 0;
+
+                setInterval(() => {
+                    const fps = Math.round(frames * 1000 / (performance.now() - lastTime));
+                    document.getElementById('fps').textContent = fps;
+                    frames = 0;
+                    lastTime = performance.now();
+                }, 1000);
+
+                const countFrame = () => {
+                    frames++;
+                    requestAnimationFrame(countFrame);
+                };
+                countFrame();
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                if (!this.isPaused) {
+                    const deltaTime = this.clock.getDelta();
+
+                    Object.keys(this.planets).forEach(key => {
+                        const planet = this.planets[key];
+                        const userData = planet.userData;
+
+                        planet.rotation.y += userData.rotationSpeed * this.animationSpeed;
+
+                        if (userData.originalDistance > 0) {
+                            userData.angle += userData.orbitSpeed * this.animationSpeed * deltaTime;
+                            planet.position.x = Math.cos(userData.angle) * userData.originalDistance;
+                            planet.position.z = Math.sin(userData.angle) * userData.originalDistance;
+                        }
+                    });
+
+                    Object.keys(this.moons).forEach(key => {
+                        const moon = this.moons[key];
+                        const userData = moon.userData;
+                        const parent = this.planets[userData.parent];
+
+                        if (parent) {
+                            userData.angle += userData.orbitSpeed * this.animationSpeed * deltaTime;
+
+                            const x = parent.position.x + Math.cos(userData.angle) * userData.distance;
+                            const z = parent.position.z + Math.sin(userData.angle) * userData.distance;
+
+                            moon.position.set(x, 0, z);
+                            moon.rotation.y += 0.01 * this.animationSpeed;
+                        }
+                    });
+
+                    if (this.planets.sun && this.planets.sun.children.length > 1) {
+                        const flares = this.planets.sun.children[1];
+                        if (flares.rotation) {
+                            flares.rotation.y += 0.002 * this.animationSpeed;
+                        }
+                    }
+                }
+
+                if (this.focusedPlanet) {
+                    const target = this.planets[this.focusedPlanet] || this.moons[this.focusedPlanet];
+                    if (target) {
+                        const offset = new THREE.Vector3(0, 20, 50);
+                        this.camera.position.copy(target.position).add(offset);
+                        this.camera.lookAt(target.position);
+                    }
+                } else {
+                    this.controls.distance += (this.controls.targetDistance - this.controls.distance) * 0.05;
+
+                    const x = Math.cos(this.controls.targetX) * Math.cos(this.controls.targetY) * this.controls.distance;
+                    const y = Math.sin(this.controls.targetY) * this.controls.distance;
+                    const z = Math.sin(this.controls.targetX) * Math.cos(this.controls.targetY) * this.controls.distance;
+
+                    this.camera.position.set(x, y, z);
+                    this.camera.lookAt(0, 0, 0);
+                }
+
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        window.addEventListener('load', () => {
+            new SolarSystem();
+        });
+    </script>
+</body>
+</html>
